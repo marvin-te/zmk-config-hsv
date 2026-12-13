@@ -20,18 +20,17 @@ config ZMK_SPLIT
     default y
 
 config ZMK_RGB_UNDERGLOW
-    select WS2812_STRIP
     select SPI
 
 config ZMK_DISPLAY
     select LV_FONT_MONTSERRAT_26
 
-if ZMK_MOUSE
+if ZMK_POINTING
 
 config I2C
   default y
 
-endif # ZMK_MOUSE
+endif # ZMK_POINTING
 
 if ZMK_DISPLAY
 
