@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+#
+# nice_view_custom is used *together with* the stock nice_view shield, e.g.
+#   shield: my_keyboard_left nice_view nice_view_custom
+# The stock shield provides devicetree, Kconfig defaults and all widget sources.
+# This shield disables the stock widget build (see nice_view_custom.conf) and builds
+# the same upstream sources itself, with widgets/status.c patched by status.c.patch.
+
+if SHIELD_NICE_VIEW_CUSTOM
+
+config NICE_VIEW_CUSTOM_WIDGET_STATUS
+    bool "nice!view status widget with nice_view_custom changes"
+    default y if ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
+    # same selections as NICE_VIEW_WIDGET_STATUS in the stock shield
+    select LV_FONT_MONTSERRAT_16
+    select LV_USE_IMAGE
+    select LV_USE_CANVAS
+
+if !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+
+config NICE_VIEW_CUSTOM_WIDGET_STATUS
+    select LV_FONT_MONTSERRAT_18
+    select LV_FONT_MONTSERRAT_14
+    select LV_FONT_UNSCII_8
+    select ZMK_WPM
+
+endif # !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+
+config NICE_VIEW_CUSTOM_PERIPHERAL_BATTERY
+    bool "Show the first split peripheral's battery below the central's own battery"
+    default y
+    depends on NICE_VIEW_CUSTOM_WIDGET_STATUS && ZMK_SPLIT && ZMK_SPLIT_ROLE_CENTRAL
+    imply ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING
+
+endif # SHIELD_NICE_VIEW_CUSTOM

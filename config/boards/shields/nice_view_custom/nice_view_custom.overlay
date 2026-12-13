@@ -1,0 +1,8 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Intentionally empty: the devicetree comes from the stock nice_view shield.
+ * (Zephyr only recognizes a shield if it has an overlay file.)
+ */
+
+/ {};

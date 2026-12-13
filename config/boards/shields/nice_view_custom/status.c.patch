@@ -1,0 +1,146 @@
+--- a/status.c
++++ b/status.c
+@@ -26,6 +26,51 @@
+ #include <zmk/keymap.h>
+ #include <zmk/wpm.h>
+ 
++/* nice_view_custom: show the first split peripheral's battery below our own */
++#define CUSTOM_PERIPHERAL_BATTERY                                                                  \
++    (IS_ENABLED(CONFIG_NICE_VIEW_CUSTOM_PERIPHERAL_BATTERY) &&                                     \
++     IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING))
++
++#if CUSTOM_PERIPHERAL_BATTERY
++#include <zmk/split/central.h>
++#define CUSTOM_PERIPHERAL_BATTERY_Y 15
++#define CUSTOM_OUTPUT_Y 6
++#define CUSTOM_WPM_Y 35
++#define CUSTOM_WPM_H 28
++#else
++#define CUSTOM_OUTPUT_Y 0
++#define CUSTOM_WPM_Y 21
++#define CUSTOM_WPM_H 42
++#endif
++
++#if CUSTOM_PERIPHERAL_BATTERY
++static uint8_t custom_peripheral_battery;
++
++/* Same shape as draw_battery() in util.c, at a vertical offset, without charging bolt.
++ * A level of 0 (reported by ZMK while the peripheral is disconnected) is crossed out. */
++static void custom_draw_peripheral_battery(lv_obj_t *canvas, lv_coord_t y, uint8_t level) {
++    lv_draw_rect_dsc_t rect_black_dsc;
++    init_rect_dsc(&rect_black_dsc, LVGL_BACKGROUND);
++    lv_draw_rect_dsc_t rect_white_dsc;
++    init_rect_dsc(&rect_white_dsc, LVGL_FOREGROUND);
++
++    canvas_draw_rect(canvas, 0, y + 2, 29, 12, &rect_white_dsc);
++    canvas_draw_rect(canvas, 1, y + 3, 27, 10, &rect_black_dsc);
++    canvas_draw_rect(canvas, 2, y + 4, (level + 2) / 4, 8, &rect_white_dsc);
++    canvas_draw_rect(canvas, 30, y + 5, 3, 6, &rect_white_dsc);
++    canvas_draw_rect(canvas, 31, y + 6, 1, 4, &rect_black_dsc);
++
++    if (level == 0) {
++        lv_draw_line_dsc_t line_dsc;
++        init_line_dsc(&line_dsc, LVGL_FOREGROUND, 1);
++        lv_point_t cross1[] = {{11, y + 4}, {18, y + 11}};
++        lv_point_t cross2[] = {{11, y + 11}, {18, y + 4}};
++        canvas_draw_line(canvas, cross1, 2, &line_dsc);
++        canvas_draw_line(canvas, cross2, 2, &line_dsc);
++    }
++}
++#endif
++
+ static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
+ 
+ struct output_status_state {
+@@ -65,6 +110,9 @@
+ 
+     // Draw battery
+     draw_battery(canvas, state);
++#if CUSTOM_PERIPHERAL_BATTERY
++    custom_draw_peripheral_battery(canvas, CUSTOM_PERIPHERAL_BATTERY_Y, custom_peripheral_battery);
++#endif
+ 
+     // Draw output status
+     char output_text[10] = {};
+@@ -86,15 +134,15 @@
+         break;
+     }
+ 
+-    canvas_draw_text(canvas, 0, 0, CANVAS_SIZE, &label_dsc, output_text);
++    canvas_draw_text(canvas, 0, CUSTOM_OUTPUT_Y, CANVAS_SIZE, &label_dsc, output_text);
+ 
+     // Draw WPM
+-    canvas_draw_rect(canvas, 0, 21, 68, 42, &rect_white_dsc);
+-    canvas_draw_rect(canvas, 1, 22, 66, 40, &rect_black_dsc);
++    canvas_draw_rect(canvas, 0, CUSTOM_WPM_Y, 68, CUSTOM_WPM_H, &rect_white_dsc);
++    canvas_draw_rect(canvas, 1, CUSTOM_WPM_Y + 1, 66, CUSTOM_WPM_H - 2, &rect_black_dsc);
+ 
+     char wpm_text[6] = {};
+     snprintf(wpm_text, sizeof(wpm_text), "%d", state->wpm[9]);
+-    canvas_draw_text(canvas, 42, 52, 24, &label_dsc_wpm, wpm_text);
++    canvas_draw_text(canvas, 42, CUSTOM_WPM_Y + CUSTOM_WPM_H - 11, 24, &label_dsc_wpm, wpm_text);
+ 
+     int max = 0;
+     int min = 256;
+@@ -116,7 +164,7 @@
+     lv_point_t points[10];
+     for (int i = 0; i < 10; i++) {
+         points[i].x = 2 + i * 7;
+-        points[i].y = 60 - (state->wpm[i] - min) * 36 / range;
++        points[i].y = CUSTOM_WPM_Y + CUSTOM_WPM_H - 3 - (state->wpm[i] - min) * (CUSTOM_WPM_H - 6) / range;
+     }
+     canvas_draw_line(canvas, points, 10, &line_dsc);
+ 
+@@ -239,6 +287,42 @@
+ ZMK_SUBSCRIPTION(widget_battery_status, zmk_usb_conn_state_changed);
+ #endif /* IS_ENABLED(CONFIG_USB_DEVICE_STACK) */
+ 
++#if CUSTOM_PERIPHERAL_BATTERY
++struct custom_peripheral_battery_state {
++    uint8_t source;
++    uint8_t level;
++};
++
++static void custom_peripheral_battery_update_cb(struct custom_peripheral_battery_state state) {
++    // Only the first peripheral fits on the screen
++    if (state.source != 0) {
++        return;
++    }
++    custom_peripheral_battery = state.level;
++
++    struct zmk_widget_status *widget;
++    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) { draw_top(widget->obj, &widget->state); }
++}
++
++static struct custom_peripheral_battery_state
++custom_peripheral_battery_get_state(const zmk_event_t *eh) {
++    const struct zmk_peripheral_battery_state_changed *ev =
++        as_zmk_peripheral_battery_state_changed(eh);
++    if (ev != NULL) {
++        return (struct custom_peripheral_battery_state){.source = ev->source,
++                                                      .level = ev->state_of_charge};
++    }
++
++    uint8_t level = 0;
++    zmk_split_central_get_peripheral_battery_level(0, &level);
++    return (struct custom_peripheral_battery_state){.source = 0, .level = level};
++}
++
++ZMK_DISPLAY_WIDGET_LISTENER(widget_custom_peripheral_battery, struct custom_peripheral_battery_state,
++                            custom_peripheral_battery_update_cb, custom_peripheral_battery_get_state)
++ZMK_SUBSCRIPTION(widget_custom_peripheral_battery, zmk_peripheral_battery_state_changed);
++#endif /* CUSTOM_PERIPHERAL_BATTERY */
++
+ static void set_output_status(struct zmk_widget_status *widget,
+                               const struct output_status_state *state) {
+     widget->state.selected_endpoint = state->selected_endpoint;
+@@ -344,6 +428,9 @@
+ 
+     sys_slist_append(&widgets, &widget->node);
+     widget_battery_status_init();
++#if CUSTOM_PERIPHERAL_BATTERY
++    widget_custom_peripheral_battery_init();
++#endif
+     widget_output_status_init();
+     widget_layer_status_init();
+     widget_wpm_status_init();
