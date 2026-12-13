@@ -1,6 +1,6 @@
 --- a/status.c
 +++ b/status.c
-@@ -26,6 +26,51 @@
+@@ -26,6 +26,50 @@
  #include <zmk/keymap.h>
  #include <zmk/wpm.h>
  
@@ -39,12 +39,11 @@
 +    canvas_draw_rect(canvas, 31, y + 6, 1, 4, &rect_black_dsc);
 +
 +    if (level == 0) {
-+        lv_draw_line_dsc_t line_dsc;
-+        init_line_dsc(&line_dsc, LVGL_FOREGROUND, 1);
-+        lv_point_t cross1[] = {{11, y + 4}, {18, y + 11}};
-+        lv_point_t cross2[] = {{11, y + 11}, {18, y + 4}};
-+        canvas_draw_line(canvas, cross1, 2, &line_dsc);
-+        canvas_draw_line(canvas, cross2, 2, &line_dsc);
++        // Drawn pixel by pixel: anti-aliased lines turn jagged on the 1-bit display
++        for (int i = 0; i < 7; i++) {
++            canvas_draw_rect(canvas, 11 + i, y + 4 + i, 1, 1, &rect_white_dsc);
++            canvas_draw_rect(canvas, 17 - i, y + 4 + i, 1, 1, &rect_white_dsc);
++        }
 +    }
 +}
 +#endif
@@ -52,7 +51,7 @@
  static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
  
  struct output_status_state {
-@@ -65,6 +110,9 @@
+@@ -65,6 +109,9 @@
  
      // Draw battery
      draw_battery(canvas, state);
@@ -62,7 +61,7 @@
  
      // Draw output status
      char output_text[10] = {};
-@@ -86,15 +134,15 @@
+@@ -86,15 +133,15 @@
          break;
      }
  
@@ -82,7 +81,7 @@
  
      int max = 0;
      int min = 256;
-@@ -116,7 +164,7 @@
+@@ -116,7 +163,7 @@
      lv_point_t points[10];
      for (int i = 0; i < 10; i++) {
          points[i].x = 2 + i * 7;
@@ -91,7 +90,7 @@
      }
      canvas_draw_line(canvas, points, 10, &line_dsc);
  
-@@ -239,6 +287,42 @@
+@@ -239,6 +286,42 @@
  ZMK_SUBSCRIPTION(widget_battery_status, zmk_usb_conn_state_changed);
  #endif /* IS_ENABLED(CONFIG_USB_DEVICE_STACK) */
  
@@ -134,7 +133,7 @@
  static void set_output_status(struct zmk_widget_status *widget,
                                const struct output_status_state *state) {
      widget->state.selected_endpoint = state->selected_endpoint;
-@@ -344,6 +428,9 @@
+@@ -344,6 +427,9 @@
  
      sys_slist_append(&widgets, &widget->node);
      widget_battery_status_init();
